@@ -53,6 +53,10 @@ int psx_analog_to_joy(byte val){
   return map(val, PSX_ANALOG_MIN, PSX_ANALOG_MAX, JOY_ANALOG_MIN, JOY_ANALOG_MAX);
 }
 
+int psx_analog_to_joy_0(byte val){
+  return map(val, PSX_ANALOG_MIN, PSX_ANALOG_MAX, 0, JOY_ANALOG_MAX);
+}
+
 // Function set button for boolean
 ////////////////////
 void setButton(uint8_t key, bool state) {
@@ -142,13 +146,17 @@ void flash_LED() {
   return;
 }
 
+// var
+#define ADDRESS_MODE 0
+#define ADDRESS_DPAD 1
+
 // Main
 ////////////////////
 void setup() {
   // Read savedata
-  EEPROM.get(0, mode);
+  EEPROM.get(ADDRESS_MODE, mode);
   if (mode >= MODE_LEN) mode = 0;
-  EEPROM.get(1, dpad);
+  EEPROM.get(ADDRESS_DPAD, dpad);
   if (dpad >= DPAD_LEN) dpad = 0;
 
   pinMode(LED_R, OUTPUT);
@@ -172,7 +180,7 @@ void loop() {
     NKROKeyboard.send();
     return;
   }
-
+  const byte protocol = psx.getProtocol();
   bool state_X = psx.buttonPressed(PSB_CROSS);
   bool state_O = psx.buttonPressed(PSB_CIRCLE);
   bool state_Squ = psx.buttonPressed(PSB_SQUARE);
@@ -207,7 +215,7 @@ void loop() {
     NKROKeyboard.send();
 
     // mode save
-    EEPROM.put(0, mode);
+    EEPROM.put(ADDRESS_MODE, mode);
 
     // LED flashes according to the selected mode
     flash_LED();
@@ -237,7 +245,7 @@ void loop() {
           NKROKeyboard.send();
 
           // mode save
-          EEPROM.put(1, dpad);
+          EEPROM.put(ADDRESS_DPAD, dpad);
 
           // LED flashes according to the selected mode
           flash_LED();
@@ -256,7 +264,7 @@ void loop() {
       if (psx.getLeftAnalog(x, y)) {
         int X = psx_analog_to_joy(x);
         int Y = psx_analog_to_joy(y);
-        if (abs(X) < JOY_DEADZONE && abs(Y) < JOY_DEADZONE) {
+        if (abs(X) < JOY_DEADZONE && abs(Y) < JOY_DEADZONE && protocol != PSPROTO_NEGCON) {
           X = 0;
           Y = 0;
         }
@@ -278,7 +286,8 @@ void loop() {
       if (mode == POV) {
         switch (dpad) {
           case DPAD:
-            Gamepad.dPad1(setDpad(state_U, state_D, state_L, state_R));
+            // Gamepad.dPad1(setDpad(state_U, state_D, state_L, state_R));
+            Gamepad.dPad2(setDpad(state_U, state_D, state_L, state_R));
             break;
           case LS:
             if (!DUPE_ASSIGN) {
@@ -314,7 +323,7 @@ void loop() {
         setButton(11, state_L3);
         setButton(12, state_R3);
       }
-
+      
       // Set button state
       setButton(1, state_X);
       setButton(2, state_O);
@@ -326,6 +335,23 @@ void loop() {
       setButton(8, state_R2);
       setButton(9, state_Sl);
       setButton(10, state_St);
+
+      // NeGcon
+      if(protocol==PSPROTO_NEGCON){
+        Gamepad.rxAxis(psx_analog_to_joy(psx.getAnalogButton(PSAB_CROSS)));
+        state_X = false;
+        Gamepad.ryAxis(psx_analog_to_joy(psx.getAnalogButton(PSAB_SQUARE)));
+        state_Squ = false;
+        Gamepad.zAxis(psx.getAnalogButton(PSAB_L1) - 128);
+        state_L1 = false;
+
+        setButton(1, state_O);
+        setButton(2, state_Tri);
+        setButton(3, false);
+        setButton(4, false);
+        setButton(5, false);
+      }
+
       break;
     case KONAMI:
       // KONAMI STATION Mode
